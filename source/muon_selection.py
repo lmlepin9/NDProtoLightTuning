@@ -8,6 +8,10 @@ from flow_utils import *
 from detector_mapping import *  
 from output_file import * 
 
+def _no_selected_tracks():
+    '''Empty select_muon_tracks output, for files where no track passes'''
+    return np.zeros(0, dtype=int), np.zeros(0, dtype=int), np.ma.masked_all((0, 0), dtype=int)
+
 def select_muon_tracks(input_h5_file):
     '''
     This function returns the indices of muon tracks that pass the selection criteria:
@@ -27,12 +31,16 @@ def select_muon_tracks(input_h5_file):
     tracks = input_h5_file['analysis/rock_muon_tracks/data']
     tracks_total_idx = np.arange(len(tracks))
     tracks_a2c_check = [np.any(itrack['a2c']) for itrack in tracks]
-    tracks_a2c_idx = tracks_total_idx[tracks_a2c_check]
+    tracks_a2c_idx = tracks_total_idx[np.asarray(tracks_a2c_check, dtype=bool)]
+    if len(tracks_a2c_idx) == 0:
+        return _no_selected_tracks()
 
     # Well defined, every track should have a charge event! 
     charge_idx = tracks_to_charge(input_h5_file, tracks_a2c_idx)
     light_idx = charge_to_light(input_h5_file,charge_idx[:,0])[:,0]
     valid_light_idx = ~np.ma.getmaskarray(light_idx)
+    if not np.any(valid_light_idx):   # no a2c track has a light event
+        return _no_selected_tracks()
     sum_tpc_hit_idx_valid = light_to_tpc_hits(input_h5_file, light_idx.data[valid_light_idx])
 
     sum_tpc_hit_idx = np.ma.masked_all((len(light_idx),sum_tpc_hit_idx_valid.shape[1]),
@@ -41,6 +49,8 @@ def select_muon_tracks(input_h5_file):
     sum_tpc_hit_idx[valid_light_idx] = sum_tpc_hit_idx_valid
     track_light_hit_assn = [np.any(itrack) for itrack in ~sum_tpc_hit_idx.mask]
     tracks_a2c_w_light_hit_idx = tracks_a2c_idx[track_light_hit_assn]
+    if len(tracks_a2c_w_light_hit_idx) == 0:   # no a2c track has a TPC light hit
+        return _no_selected_tracks()
     
     # For each a2c track flatten the a2c to quickly check which tpcs were crossed.
     # a2c is [module, side] with side 0 = low-x anode, but the light tpc index is
@@ -64,7 +74,7 @@ def select_muon_tracks(input_h5_file):
               (rows[~hit_mask], hit_tpc[~hit_mask], hit_trap[~hit_mask]),
               1)
 
-    crossed_tpc = np.array(crossed_tpc_check)    # (n_trk, 8)
+    crossed_tpc = np.array(crossed_tpc_check, dtype=bool).reshape(-1, 8)    # (n_trk, 8)
 
     # Exactly one hit in each light trap on every TPC the track crosses
 
