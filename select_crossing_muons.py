@@ -4,6 +4,10 @@ Usage:
     python select_crossing_muons.py -i file1.hdf5 file2.hdf5 ... -o out.root
     python select_crossing_muons.py -i /path/to/*.hdf5 -o test.root --test
     python select_crossing_muons.py -i ... -o out.root --branches light_hits
+    python select_crossing_muons.py -i ... -o out.root --mc              # simulation
+    python select_crossing_muons.py -i ... -o out.root --beam-triggers   # data, beam triggers
+
+By default the input is treated as data and only threshold triggers are kept.
 """
 import argparse
 import os
@@ -33,11 +37,22 @@ def parse_args():
     parser.add_argument('-b', '--branches', nargs='+', choices=list(BRANCH_GROUPS),
                         default=list(BRANCH_GROUPS),
                         help='branch groups to store (default: all)')
+    # MC has no trigger type, so the two options cannot be combined
+    sample = parser.add_mutually_exclusive_group()
+    sample.add_argument('--mc', action='store_true',
+                        help='input files are simulation: no trigger selection is applied')
+    sample.add_argument('--beam-triggers', action='store_true',
+                        help='data only: keep beam triggers instead of threshold triggers')
     return parser.parse_args()
 
 
-def main(input_files, output_file, test=False, branches=tuple(BRANCH_GROUPS)):
+def main(input_files, output_file, test=False, branches=tuple(BRANCH_GROUPS),
+         is_data=True, threshold_triggers=True):
     branches = list(branches)
+    if is_data:
+        print(f"Data: keeping {'threshold' if threshold_triggers else 'beam'} triggers")
+    else:
+        print('MC: no trigger selection')
     if test:
         input_files = input_files[:TEST_N_FILES]
 
@@ -46,7 +61,8 @@ def main(input_files, output_file, test=False, branches=tuple(BRANCH_GROUPS)):
             print(f'[{ifile + 1}/{len(input_files)}] {file_name}')
             try:
                 with h5py.File(file_name, 'r') as f:
-                    sel_track_idx, sel_light_idx, _ = select_muon_tracks(f)
+                    sel_track_idx, sel_light_idx, _ = select_muon_tracks(
+                        f, is_data=is_data, threshold_triggers=threshold_triggers)
                     if test:
                         sel_track_idx = sel_track_idx[:TEST_N_TRACKS]
                         sel_light_idx = sel_light_idx[:TEST_N_TRACKS]
@@ -61,4 +77,5 @@ def main(input_files, output_file, test=False, branches=tuple(BRANCH_GROUPS)):
 
 if __name__ == '__main__':
     args = parse_args()
-    main(args.input, args.output, args.test, args.branches)
+    main(args.input, args.output, args.test, args.branches,
+         is_data=not args.mc, threshold_triggers=not args.beam_triggers)

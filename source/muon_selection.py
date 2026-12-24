@@ -12,7 +12,7 @@ def _no_selected_tracks():
     '''Empty select_muon_tracks output, for files where no track passes'''
     return np.zeros(0, dtype=int), np.zeros(0, dtype=int), np.ma.masked_all((0, 0), dtype=int)
 
-def select_muon_tracks(input_h5_file):
+def select_muon_tracks(input_h5_file, is_data = True, threshold_triggers=True):
     '''
     This function returns the indices of muon tracks that pass the selection criteria:
     - Be a2c 
@@ -38,6 +38,17 @@ def select_muon_tracks(input_h5_file):
     # Well defined, every track should have a charge event! 
     charge_idx = tracks_to_charge(input_h5_file, tracks_a2c_idx)
     light_idx = charge_to_light(input_h5_file,charge_idx[:,0])[:,0]
+
+    # Data only: keep either threshold (trig_type == 0) or beam (trig_type == 1) triggers.
+    # MC files have no trig_type. Rejected tracks are masked, like the ones with no light event
+    if is_data:
+        trig_type = input_h5_file['light/events/data']['trig_type']
+        wanted_trig = 0 if threshold_triggers else 1
+        keep = ~np.ma.getmaskarray(light_idx)
+        keep[keep] = trig_type[light_idx.data[keep]] == wanted_trig
+        light_idx = np.ma.masked_where(~keep, light_idx)
+
+
     valid_light_idx = ~np.ma.getmaskarray(light_idx)
     if not np.any(valid_light_idx):   # no a2c track has a light event
         return _no_selected_tracks()
