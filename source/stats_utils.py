@@ -3,6 +3,62 @@ from scipy.special import xlogy
 from scipy.stats import chi2 as chi2_dist
 
 
+def median_ratio(x_data, x_mc, n_boot=1000, seed=0):
+
+    '''
+     Ratio of the data and MC medians, using all the values (also those outside the plotted range)
+     The uncertainty is the standard deviation of the ratio over n_boot bootstrap resamplings
+
+     Returns:
+        ratio, error
+    '''
+
+    x_data, x_mc = np.asarray(x_data), np.asarray(x_mc)
+    rng = np.random.default_rng(seed)
+    boot_data = np.median(rng.choice(x_data, size=(n_boot, len(x_data))), axis=1)
+    boot_mc = np.median(rng.choice(x_mc, size=(n_boot, len(x_mc))), axis=1)
+
+    return np.median(x_data) / np.median(x_mc), np.std(boot_data / boot_mc)
+
+
+def data_mc_chi2(x_data, x_mc, bins, mc_norm=1.0):
+
+    '''
+     Chi2 between the data and MC histograms, returns (chi2, ndf)
+     It includes the statistical uncertainties of both data and MC
+
+     Args:
+        x_data, x_mc: values to histogram
+        bins: bin edges, use the same ones as in the plot
+        mc_norm: factor applied to the MC counts. 1 compares the histograms as they are
+                 drawn, None scales the MC to the data to compare only the shapes
+    '''
+
+    h_data, _ = np.histogram(np.asarray(x_data), bins=bins)
+    h_mc, _ = np.histogram(np.asarray(x_mc), bins=bins)
+    chi2_value, ndf, _ = chi2_test(h_data, h_mc, mc_norm=mc_norm)
+
+    return chi2_value, ndf
+
+
+def poisson_errors(counts, cl=0.6827):
+
+    '''
+     Exact (Garwood) central Poisson interval of the counts of each bin
+     The errors are asymmetric, and tend to sqrt(N) for large N
+
+     Returns:
+        err_low, err_high: distance from the counts to the interval edges
+    '''
+
+    counts = np.asarray(counts, dtype=float)
+    alpha = 1 - cl
+    low = np.where(counts > 0, chi2_dist.ppf(alpha / 2, 2 * np.maximum(counts, 1)) / 2, 0)
+    high = chi2_dist.ppf(1 - alpha / 2, 2 * (counts + 1)) / 2
+
+    return counts - low, high - counts
+
+
 def _prepare_histograms(data_counts, mc_counts, mc_norm):
     '''
     Check the two histograms, remove the bins that are empty in both and get the MC normalization
