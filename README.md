@@ -34,3 +34,7 @@ python select_crossing_muons.py -i /path/to/mc/*.hdf5 -o mc_selection.root --mc
 ### `analysis/2x2_cosmic-ray_data-MC.ipynb`
 
 Reads the output of the cosmic ray selection stage and plots comparisons of muon features and of the light observed by each group of light traps in each TPC.
+
+## AI usage
+
+Claude was used to generate some of the functions in this repository and to improve this README. Everything has been reviewed by the author.
